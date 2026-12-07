@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ETELE Cinema – Rendezvény ajánlatkészítő</title>
+  </head>
+  <body>
+    <header class="topbar no-print">
+      <div class="brand"><span class="logo">E</span><div><b>ETELE Cinema</b><small>Rendezvény ajánlatkészítő</small></div></div>
+      <nav class="tabs">
+        <button data-view="quote" class="on">Ajánlat</button>
+        <button data-view="quotes">Mentett ajánlatok</button>
+        <button data-view="admin">Adatok és árak</button>
+      </nav>
+      <span class="dirty" id="dirty" hidden>● nem mentett módosítás</span>
+    </header>
+    <main class="no-print">
+      <div class="view" id="view-quote"></div>
+      <div class="view" id="view-quotes" hidden></div>
+      <div class="view" id="view-admin" hidden></div>
+    </main>
+    <div id="print-root" hidden></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
