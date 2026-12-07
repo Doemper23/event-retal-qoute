@@ -29,29 +29,33 @@ export function renderQuoteView(app) {
               <button type="button" data-view="walk">Bejárás</button>
             </div>
             <div class="seg" data-group="level">
-              <button type="button" data-level="exploded" class="on" title="A Premium szint megemelve">Szétnyitva</button>
-              <button type="button" data-level="both">Egyben</button>
-              <button type="button" data-level="comfort">Comfort</button>
-              <button type="button" data-level="premium">Premium</button>
+              <button type="button" data-level="exploded" class="on" title="Robbantott ábra: a Premium szint a Comfort fölé emelve">Szétnyitva</button>
+              <button type="button" data-level="comfort" title="Csak a Comfort szint (a Premium felemelkedik)">Comfort</button>
+              <button type="button" data-level="premium" title="A Premium szint ráereszkedik a Comfortra">Premium</button>
             </div>
             <div class="seg walk-only" data-group="walk" hidden>
               <button type="button" data-walk="comfort" class="on">Comfort</button>
               <button type="button" data-walk="premium">Premium</button>
             </div>
             <span class="spacer"></span>
+            <button type="button" class="btn small" data-act="list" title="Terek listája">☰ Terek</button>
             <button type="button" class="icon" data-act="zin" title="Közelítés">＋</button>
             <button type="button" class="icon" data-act="zout" title="Távolítás">－</button>
             <button type="button" class="icon" data-act="reset" title="Nézet alaphelyzetbe">⟲</button>
             <button type="button" class="icon" data-act="full" title="Teljes képernyő">⛶</button>
           </div>
-          <div class="viewer" id="viewer"></div>
+          <div class="viewer-wrap">
+            <div class="viewer" id="viewer"></div>
+            <div class="space-list-panel" id="space-list-panel"></div>
+          </div>
           <div class="viewer-help" id="viewer-help">Forgatás: bal egérgomb · Mozgatás: jobb egérgomb · Nagyítás: görgő · Címkére kattintva a tér az ajánlathoz adható / elvehető</div>
           <div class="legend">
             <span><i style="background:#c8743a"></i>Bérelt terem</span>
             <span><i style="background:#f3d9b0"></i>Bérelt közösségi tér</span>
             <span><i style="background:#cfcfcf"></i>Nem bérelt</span>
             <span><i style="background:#d9342b"></i>Kordon / szeparálás</span>
-            <span><i style="background:#2f8f5b"></i>Szintek közti átjárás nyitva</span>
+            <span><i style="background:#2f8f5b"></i>Mozgólépcső nyitva</span>
+            <span><i style="background:#ffc21a"></i>Kijelölt tér</span>
           </div>
         </div>
         <div class="summary-card" id="summary"></div>
@@ -94,6 +98,13 @@ function wireViewerToolbar(app) {
     if (b.dataset.act === 'zin') v.zoom(0.8);
     if (b.dataset.act === 'zout') v.zoom(1.25);
     if (b.dataset.act === 'reset') v.resetCamera();
+    if (b.dataset.act === 'list') {
+      const p = $('#space-list-panel');
+      p.classList.toggle('open');
+      b.classList.toggle('on', p.classList.contains('open'));
+      renderSpaceListPanel(app);
+      setTimeout(() => v.resize(), 30);
+    }
     if (b.dataset.act === 'full') {
       card.classList.toggle('fullscreen');
       document.body.classList.toggle('noscroll', card.classList.contains('fullscreen'));
@@ -524,6 +535,7 @@ export function refresh(app, { soft = false, scene = !soft } = {}) {
   }
   updateExtraTotals(app);
   renderSummary(app);
+  renderSpaceListPanel(app);
   if (scene) sceneUpdate(app);
 }
 
@@ -553,6 +565,40 @@ function renderSummary(app) {
     ${c.infos.map((w) => `<div class="note info">ℹ ${esc(w)}</div>`).join('')}`;
 }
 
+/** Az összes tér listája a 3D nézet mellett; kattintásra kijelöli a teret. */
+export function renderSpaceListPanel(app) {
+  const el = $('#space-list-panel');
+  if (!el || !el.classList.contains('open')) return;
+  const sel = app.viewer?.selectedId;
+  const groups = app.data.settings.levels.map((L) => ({ L, items: app.data.spaces.filter((s) => s.level === L.id && !s.hidden) }));
+  el.innerHTML = `
+    <div class="slp-head"><b>Terek</b><button type="button" class="link" data-clear>kijelölés törlése</button></div>
+    ${groups
+      .map(
+        ({ L, items }) => `<div class="slp-level">${esc(L.short || L.name)}</div>
+      ${items
+        .map((s) => {
+          const caps = capacities(s, app.data.seatTypes);
+          const cap = caps.theater ? `${caps.theater} hely` : caps.seated && caps.standing ? `${caps.seated}/${caps.standing} fő` : caps.standing ? `${caps.standing} fő` : '';
+          const on = !!app.quote.spaces[s.id];
+          return `<button type="button" class="slp-item ${s.id === sel ? 'sel' : ''} ${on ? 'on' : ''} ${isRentable(s) ? '' : 'svc'}" data-sel="${esc(s.id)}">
+            <i></i><span>${esc(s.name)}</span><small>${cap || (s.area ? fmtNum(s.area) + ' m²' : '')}</small></button>`;
+        })
+        .join('')}`,
+      )
+      .join('')}`;
+  el.onclick = (e) => {
+    if (e.target.closest('[data-clear]')) {
+      app.viewer.clearSelection();
+      $('#space-info').hidden = true;
+      renderSpaceListPanel(app);
+      return;
+    }
+    const b = e.target.closest('[data-sel]');
+    if (b) app.selectSpace(b.dataset.sel);
+  };
+}
+
 /** Tér-infó buborék (3D padlóra kattintáskor) */
 export function showSpaceInfo(app, id) {
   const s = app.data.spaces.find((x) => x.id === id);
@@ -571,7 +617,11 @@ export function showSpaceInfo(app, id) {
     ${isRentable(s) ? `<button type="button" class="btn ${on ? '' : 'primary'}" data-t>${on ? 'Eltávolítás az ajánlatból' : 'Hozzáadás az ajánlathoz'}</button>` : '<div class="muted small">Nem bérelhető.</div>'}`;
   box.hidden = false;
   box.onclick = (e) => {
-    if (e.target.closest('[data-x]')) box.hidden = true;
+    if (e.target.closest('[data-x]')) {
+      box.hidden = true;
+      app.viewer?.clearSelection();
+      renderSpaceListPanel(app);
+    }
     if (e.target.closest('[data-t]')) {
       toggleSpace(app, id, !on);
       showSpaceInfo(app, id);

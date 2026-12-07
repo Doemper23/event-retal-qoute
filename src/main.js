@@ -1,7 +1,7 @@
 import './style.css';
 import { loadData, saveData, loadQuotes, saveQuotes, loadDraft, saveDraft, newQuote, clone } from './store.js';
 import { Venue3D } from './three/venue3d.js';
-import { renderQuoteView, renderForm, refresh, toggleSpace, showSpaceInfo } from './ui/quoteView.js';
+import { renderQuoteView, renderForm, refresh, toggleSpace, showSpaceInfo, renderSpaceListPanel } from './ui/quoteView.js';
 import { renderQuotesView } from './ui/quotesView.js';
 import { renderAdminView } from './ui/adminView.js';
 import { openPrint, closePrint } from './ui/printView.js';
@@ -27,7 +27,7 @@ const app = {
     }
     this.viewer = new Venue3D(el, {
       onSpaceClick: (id, opts) => {
-        if (opts?.info) showSpaceInfo(this, id);
+        if (opts?.info) this.selectSpace(id);
         else {
           const s = this.data.spaces.find((x) => x.id === id);
           const on = !this.quote.spaces[id];
@@ -36,6 +36,13 @@ const app = {
         }
       },
     });
+  },
+
+  selectSpace(id) {
+    this.viewer?.select(id);
+    showSpaceInfo(this, id);
+    renderSpaceListPanel(this);
+    syncLevelButtons();
   },
 
   touch() {
@@ -126,6 +133,11 @@ const saveDataDebounced = debounce((d) => saveData(d), 300);
 const refreshSceneDebounced = debounce(() => {
   if (app.view === 'quote') refresh(app);
 }, 250);
+
+function syncLevelButtons() {
+  const m = app.viewer?.levelMode;
+  $$('[data-group="level"] button').forEach((b) => b.classList.toggle('on', b.dataset.level === m));
+}
 
 function updateDirty() {
   const el = $('#dirty');

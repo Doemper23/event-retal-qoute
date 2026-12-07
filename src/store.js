@@ -24,7 +24,27 @@ function write(key, value) {
 
 export function loadData() {
   const d = read(DATA_KEY, null);
-  return d && d.version ? d : clone(DEFAULT_DATA);
+  if (!d || !d.version) return clone(DEFAULT_DATA);
+  if (d.version < DEFAULT_DATA.version) return migrate(d);
+  return d;
+}
+
+/** Régebbi mentés: az új (alaprajz szerinti) geometria, a felhasználó árai, kapacitásai, csomagjai megmaradnak. */
+function migrate(old) {
+  const n = clone(DEFAULT_DATA);
+  n.settings = { ...n.settings, ...old.settings, levels: n.settings.levels };
+  if (old.packages) n.packages = old.packages;
+  if (old.extras) n.extras = old.extras;
+  if (old.seatTypes) n.seatTypes = old.seatTypes;
+  const byId = Object.fromEntries((old.spaces || []).map((s) => [s.id, s]));
+  for (const s of n.spaces) {
+    const o = byId[s.id];
+    if (!o) continue;
+    for (const k of ['name', 'pricing', 'seatMap', 'screen', 'rake', 'seated', 'seatsPerTable', 'standingMin']) if (o[k] !== undefined) s[k] = o[k];
+    if (s.id !== 'p-foyer' && s.id !== 'restaurant' && o.standing !== undefined) s.standing = o.standing;
+  }
+  saveData(n);
+  return n;
 }
 export const saveData = (d) => write(DATA_KEY, d);
 export const resetData = () => {

@@ -2,6 +2,7 @@ import { esc, $, $$, toast, setPath, getPath } from './util.js';
 import { TYPE_LABELS, UNIT_LABELS } from '../data/defaults.js';
 import { seatCount, capacities } from '../calc.js';
 import { downloadJSON, resetData, clone } from '../store.js';
+import { polysOf, bboxOf, labelPoint } from '../three/venue3d.js';
 
 const TABS = [
   ['general', 'Általános'],
@@ -94,12 +95,18 @@ function general(app, body) {
 }
 
 // ---------------------------------------------------------------- Terek
-const rectsToText = (rects) => (rects || []).map((r) => r.join(', ')).join('\n');
-const textToRects = (txt) =>
+// sokszögek: soronként egy „x, y” pont, a sokszögeket üres sor választja el
+const polysToText = (polys) => (polys || []).map((p) => p.map(([x, y]) => `${x}, ${y}`).join('\n')).join('\n\n');
+const textToPolys = (txt) =>
   txt
-    .split('\n')
-    .map((l) => l.split(/[,;\s]+/).filter(Boolean).map(Number))
-    .filter((a) => a.length === 4 && a.every((n) => !isNaN(n)));
+    .split(/\n\s*\n/)
+    .map((block) =>
+      block
+        .split('\n')
+        .map((l) => l.split(/[,;\s]+/).filter(Boolean).map(Number))
+        .filter((a) => a.length === 2 && a.every((n) => !isNaN(n))),
+    )
+    .filter((p) => p.length >= 3);
 const doorsToText = (doors) => (doors || []).map((d) => `${d.level}, ${d.x}, ${d.y}, ${d.to}`).join('\n');
 const textToDoors = (txt) =>
   txt
@@ -143,7 +150,7 @@ function spaces(app, body) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'add') {
       const id = 'sp' + Date.now().toString(36);
-      d.spaces.push({ id, name: 'Új tér', type: 'hall', level: 'comfort', area: 100, rects: [[0, 0, 10, 10]], height: 4.2, standing: 0, seated: 0, screen: 'N', rake: 0.3, seatMap: ['SSSSSSSS'], doors: [], pricing: { hourly: 100000, dayRate: 0, minHours: 2 }, notes: '' });
+      d.spaces.push({ id, name: 'Új tér', type: 'hall', level: 'comfort', area: 100, polys: [[[0, 0], [10, 0], [10, 10], [0, 10]]], height: 4.2, standing: 0, seated: 0, screen: 'N', rake: 0.3, seatMap: ['SSSSSSSS'], doors: [], pricing: { hourly: 100000, dayRate: 0, minHours: 2 }, notes: '' });
       selSpace = id;
       app.dataChanged();
       spaces(app, body);
@@ -173,7 +180,7 @@ function spaces(app, body) {
     if (!k) return;
     let v = t.type === 'checkbox' ? t.checked : t.value;
     if (t.dataset.num != null) v = t.value === '' ? 0 : Number(t.value);
-    if (k === 'rects') v = textToRects(t.value);
+    if (k === 'polys' || k === 'upperPolys') v = textToPolys(t.value);
     if (k === 'doors') v = textToDoors(t.value);
     if (k === 'seatMap') v = t.value.split('\n').map((r) => r.replace(/\s+$/, '')).filter((r) => r.length);
     if (k === 'id') {
@@ -187,7 +194,7 @@ function spaces(app, body) {
     setPath(s, k, v);
     app.dataChanged();
     if (k === 'seatMap') $('#seat-preview').innerHTML = seatPreview(app, s);
-    if (k === 'rects' || k === 'doors') $('#plan-preview').innerHTML = planSvg(app, s);
+    if (k === 'polys' || k === 'upperPolys' || k === 'doors') $('#plan-preview').innerHTML = planSvg(app, s);
     if (['name', 'type', 'level', 'area'].includes(k)) {
       const item = $(`[data-sel="${CSS.escape(s.id)}"]`);
       if (item) item.innerHTML = `<b>${esc(s.name)}</b><span>${esc(TYPE_LABELS[s.type] || s.type)} · ${Math.round(s.area || 0)} m²</span>`;
@@ -266,8 +273,14 @@ function spaceEditor(app, s) {
       <h3>Elhelyezkedés a 3D modellben</h3>
       <div class="geo">
         <div>
-          <label><span class="lbl">Téglalapok (méter): <code>x, y, szélesség, mélység</code> – soronként egy</span>
-            <textarea data-f="rects" rows="4" class="mono">${esc(rectsToText(s.rects))}</textarea></label>
+          <label><span class="lbl">Körvonal (méter): soronként egy <code>x, y</code> pont; több sokszög esetén üres sor választja el őket</span>
+            <textarea data-f="polys" rows="8" class="mono">${esc(polysToText(polysOf(s)))}</textarea></label>
+          ${
+            (s.spansLevels || 1) > 1
+              ? `<label><span class="lbl">Felső (Premium szinti) körvonal – kétszintes teremnél</span>
+            <textarea data-f="upperPolys" rows="5" class="mono">${esc(polysToText(s.upperPolys || []))}</textarea></label>`
+              : ''
+          }
           ${
             isHall || s.doors?.length
               ? `<label><span class="lbl">Ajtók: <code>szint, x, y, cél-tér-azonosító</code> – soronként egy</span>
@@ -317,36 +330,29 @@ function seatPreview(app, s) {
 
 function planSvg(app, cur) {
   const d = app.data;
-  const sp = d.spaces.filter((x) => x.level === cur.level || (x.spansLevels || 1) > 1 || ((cur.spansLevels || 1) > 1 && true));
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const s of d.spaces)
-    for (const [x, y, w, h] of s.rects || []) {
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x + w);
-      maxY = Math.max(maxY, y + h);
-    }
+  const b = bboxOf(d.spaces.flatMap((s) => [...polysOf(s), ...polysOf(s, true)]));
   const pad = 2;
-  const vb = `${minX - pad} ${minY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}`;
-  const color = (s) => (s.id === cur.id ? '#c8743a' : s.type === 'foyer' || s.type === 'restaurant' ? '#efe3cc' : '#d9d9d9');
+  const vb = `${b.minX - pad} ${b.minY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`;
+  const lvl = cur.level;
+  const sp = d.spaces.filter((s) => s.level === lvl || ((s.spansLevels || 1) > 1 && lvl === 'premium'));
+  const color = (s) => (s.id === cur.id ? '#c8743a' : s.type === 'foyer' || s.type === 'restaurant' ? '#efe3cc' : s.type === 'service' ? '#ececea' : '#d9d9d9');
+  const ptsAttr = (p) => p.map(([x, y]) => `${x},${y}`).join(' ');
+  const shapes = (s) => (lvl === 'premium' && (s.spansLevels || 1) > 1 ? polysOf(s, true) : polysOf(s));
   return `<svg viewBox="${vb}" class="plan-svg">
     ${sp
-      .filter((s) => s.level === cur.level || (s.spansLevels || 1) > 1)
       .map((s) =>
-        (s.rects || [])
-          .map(
-            ([x, y, w, h]) =>
-              `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color(s)}" stroke="#777" stroke-width="0.15" opacity="${s.id === cur.id ? 1 : 0.85}"><title>${esc(s.name)}</title></rect>`,
-          )
+        shapes(s)
+          .map((p) => `<polygon points="${ptsAttr(p)}" fill="${color(s)}" stroke="#777" stroke-width="0.12"><title>${esc(s.name)}</title></polygon>`)
           .join(''),
       )
       .join('')}
-    ${(cur.doors || []).map((dd) => `<circle cx="${dd.x}" cy="${dd.y}" r="0.9" fill="#1f6f4a"><title>Ajtó → ${esc(dd.to)}</title></circle>`).join('')}
+    ${(d.connectors || []).map((c) => `<line x1="${c.x}" y1="${c.y}" x2="${c.x + (c.dx || 0) * c.length}" y2="${c.y + (c.dy || 0) * c.length}" stroke="#2f8f5b" stroke-width="${c.width || 2.4}" opacity="0.6"><title>${esc(c.name)}</title></line>`).join('')}
+    ${(cur.doors || []).map((dd) => `<circle cx="${dd.x}" cy="${dd.y}" r="0.7" fill="#1f6f4a"><title>Ajtó (${esc(dd.level)}) → ${esc(dd.to)}</title></circle>`).join('')}
     ${sp
-      .filter((s) => s.level === cur.level || (s.spansLevels || 1) > 1)
+      .filter((s) => s.type !== 'service')
       .map((s) => {
-        const [x, y, w, h] = s.rects?.[0] || [0, 0, 0, 0];
-        return `<text x="${x + w / 2}" y="${y + h / 2}" font-size="1.6" text-anchor="middle" fill="#333">${esc(s.number || s.name.slice(0, 10))}</text>`;
+        const [x, y] = labelPoint(shapes(s));
+        return `<text x="${x}" y="${y}" font-size="1.5" text-anchor="middle" fill="#333">${esc(s.number || s.name.split(' ')[0])}</text>`;
       })
       .join('')}
   </svg>

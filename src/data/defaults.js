@@ -1,16 +1,9 @@
 // ETELE Cinema – alapértelmezett adatkészlet.
 // MINDEN érték szerkeszthető az alkalmazás „Adatok” fülén; ez csak a kiinduló állapot.
 //
-// Koordináták: méterben, felülnézetből (x = kelet felé, y = dél felé), a 6. emeleti
-// alaprajz (A.12.2) keretében. Az 5. emeleti alaprajzot (A.12.1) erre a keretre illesztettük.
-// A geometria SEMATIKUS (téglalapokból áll), nem méretpontos.
-
-// Alaprajz-pixel (60 dpi render) -> méter átváltás
-const S = 12.2; // px / m
-const OX = 110, OY = 130;
-const r1 = (v) => Math.round(v * 10) / 10;
-const R = (x1, y1, x2, y2) => [r1((x1 - OX) / S), r1((y1 - OY) / S), r1((x2 - x1) / S), r1((y2 - y1) / S)];
-const P = (x, y) => [r1((x - OX) / S), r1((y - OY) / S)];
+// Koordináták: méterben, felülnézetből (x = kelet, y = dél), a 6. emeleti alaprajz keretében.
+// A körvonalak az alaprajzi PDF-ek vektoros adataiból származnak (lásd geometry.js).
+import { GEO } from './geometry.js';
 
 // Ülésrend-jelölések: '.' üres hely, S normál, L kanapé/páros (világoskék),
 // W kerekesszékes, P prémium (lila), R prémium első sor (piros), X zárolt / nem értékesíthető (fekete)
@@ -100,6 +93,12 @@ const MAP_H17 = [...rep('..SSSSSSSS..', 4), 'LLSSSSSSSSLL'];
 const MAP_H18 = [...rep('.SSSSSSSS', 4), 'LLSSSSSLL'];
 const MAP_H19 = [...rep('..SSSSSSSSSSS..', 4), 'LLSSSSLLSSSSSLL'];
 
+const D = (id) => GEO.doors[id] || [];
+const svc = (id, name, level, area, polys, noWalls = false) => ({
+  id, name, type: 'service', level, area, polys, noWalls, height: 2.6, standing: 0, seated: 0,
+  pricing: { hourly: 0, dayRate: 0, minHours: 0 }, notes: 'Nem bérelhető kiszolgáló tér.',
+});
+
 const hall = (o) => ({
   type: 'hall',
   height: 4.2,
@@ -113,7 +112,7 @@ const hall = (o) => ({
 });
 
 export const DEFAULT_DATA = {
-  version: 1,
+  version: 2,
   settings: {
     venueName: 'ETELE Cinema',
     companyName: 'ETELE Cinema – Rendezvények',
@@ -143,141 +142,111 @@ export const DEFAULT_DATA = {
 
   seatTypes: DEFAULT_SEAT_TYPES,
 
-  // Bérelhető (és nem bérelhető, csak megjelenített) terek
+  // Terek. polys = alaprajzi körvonal(ak) méterben; upperPolys = kétszintes termek felső (Premium) körvonala.
   spaces: [
     // ---------------- COMFORT (5. em.) ----------------
     {
       id: 'c-foyer', name: 'Comfort előtér', type: 'foyer', level: 'comfort', area: 1050.8,
-      rects: [R(200, 445, 460, 790), R(460, 440, 1060, 575), R(644, 575, 714, 707)],
-      height: 4.2, standing: 500, seated: 0,
+      polys: GEO.c_foyer, height: 4.2, standing: 500, seated: 0,
       pricing: { hourly: 250000, dayRate: 0, minHours: 3 },
       notes: '4.21.01 Közös területek (703 m²) + 4.34.01 Belső közlekedő (347 m²). Befogadóképesség: 500 fő.',
     },
     hall({ id: 'h1', number: 1, name: '1-es terem', level: 'comfort', spansLevels: 2, area: 272.3,
-      rects: [R(200, 150, 385, 440)], screen: 'N', rake: 0.42, seatMap: MAP_H1,
-      doors: [{ level: 'comfort', x: P(292, 440)[0], y: P(292, 440)[1], to: 'c-foyer' }],
+      polys: GEO.h1_low, upperPolys: GEO.h1_up, screen: 'N', rake: 0.3, seatMap: MAP_H1, doors: D('h1'),
       pricing: { hourly: 220000, dayRate: 0, minHours: 2 },
-      notes: 'Kétszintes terem; a 11-es galéria a Premium szintről közelíthető meg.' }),
+      notes: '4.37.01. Kétszintes terem; a 11-es galéria a Premium szintről közelíthető meg.' }),
     hall({ id: 'h2', number: 2, name: '2-es terem', level: 'comfort', spansLevels: 2, area: 345.3,
-      rects: [R(440, 160, 668, 440)], screen: 'N', rake: 0.4, seatMap: MAP_H2,
-      doors: [{ level: 'comfort', x: P(554, 440)[0], y: P(554, 440)[1], to: 'c-foyer' }],
+      polys: GEO.h2_low, upperPolys: GEO.h2_up, screen: 'N', rake: 0.3, seatMap: MAP_H2, doors: D('h2'),
       pricing: { hourly: 260000, dayRate: 0, minHours: 2 },
-      notes: 'Kétszintes terem; a 12-es galéria a Premium szintről közelíthető meg.' }),
+      notes: '4.42.02. Kétszintes terem; a 12-es galéria a Premium szintről közelíthető meg.' }),
     hall({ id: 'h3', number: 3, name: '3-as terem', level: 'comfort', area: 120.1,
-      rects: [R(682, 330, 842, 432)], screen: 'N', seatMap: MAP_H3,
-      doors: [{ level: 'comfort', x: P(762, 432)[0], y: P(762, 432)[1], to: 'c-foyer' }],
+      polys: GEO.h3, screen: 'N', seatMap: MAP_H3, doors: D('h3'),
       pricing: { hourly: 120000, dayRate: 0, minHours: 2 } }),
     hall({ id: 'h4', number: 4, name: '4-es terem', level: 'comfort', spansLevels: 2, area: 264.1,
-      rects: [R(880, 228, 1058, 440)], screen: 'N', rake: 0.45, seatMap: MAP_H4,
-      doors: [
-        { level: 'comfort', x: P(905, 440)[0], y: P(905, 440)[1], to: 'c-foyer' },
-        { level: 'premium', x: P(1030, 440)[0], y: P(1030, 440)[1], to: 'p-foyer' },
-      ],
+      polys: GEO.h4_low, upperPolys: GEO.h4_up, screen: 'N', rake: 0.3, seatMap: MAP_H4, doors: D('h4'),
       pricing: { hourly: 220000, dayRate: 0, minHours: 2 },
-      notes: 'A Comfort és a Premium szintről egyaránt megközelíthető.' }),
+      notes: '4.44.04. A Comfort és a Premium szintről egyaránt megközelíthető.' }),
     hall({ id: 'h5', number: 5, name: '5-ös terem', level: 'comfort', spansLevels: 2, area: 265.2,
-      rects: [R(880, 575, 1058, 815)], screen: 'S', rake: 0.45, seatMap: MAP_H5,
-      doors: [
-        { level: 'comfort', x: P(905, 575)[0], y: P(905, 575)[1], to: 'c-foyer' },
-        { level: 'premium', x: P(1030, 575)[0], y: P(1030, 575)[1], to: 'p-foyer' },
-      ],
+      polys: GEO.h5_low, upperPolys: GEO.h5_up, screen: 'S', rake: 0.3, seatMap: MAP_H5, doors: D('h5'),
       pricing: { hourly: 220000, dayRate: 0, minHours: 2 },
-      notes: 'A Comfort és a Premium szintről egyaránt megközelíthető.' }),
+      notes: '4.44.05. A Comfort és a Premium szintről egyaránt megközelíthető.' }),
     hall({ id: 'h6', number: 6, name: '6-os terem', level: 'comfort', area: 107.3,
-      rects: [R(714, 578, 842, 700)], screen: 'S', seatMap: MAP_H6,
-      doors: [{ level: 'comfort', x: P(780, 578)[0], y: P(780, 578)[1], to: 'c-foyer' }],
+      polys: GEO.h6, screen: 'S', seatMap: MAP_H6, doors: D('h6'),
       pricing: { hourly: 110000, dayRate: 0, minHours: 2 } }),
     hall({ id: 'h7', number: 7, name: '7-es terem', level: 'comfort', area: 98.3,
-      rects: [R(682, 707, 812, 815)], screen: 'S', seatMap: MAP_H7,
-      doors: [{ level: 'comfort', x: P(698, 707)[0], y: P(698, 707)[1], to: 'c-foyer' }],
+      polys: GEO.h7, screen: 'S', seatMap: MAP_H7, doors: D('h7'),
       pricing: { hourly: 100000, dayRate: 0, minHours: 2 } }),
     hall({ id: 'h8', number: 8, name: '8-as terem', level: 'comfort', area: 121.5,
-      rects: [R(515, 707, 674, 815)], screen: 'S', seatMap: MAP_H8,
-      doors: [{ level: 'comfort', x: P(659, 707)[0], y: P(659, 707)[1], to: 'c-foyer' }],
+      polys: GEO.h8, screen: 'S', seatMap: MAP_H8, doors: D('h8'),
       pricing: { hourly: 120000, dayRate: 0, minHours: 2 } }),
     hall({ id: 'h9', number: 9, name: '9-es terem', level: 'comfort', area: 128.9,
-      rects: [R(488, 578, 644, 700)], screen: 'S', seatMap: MAP_H9,
-      doors: [{ level: 'comfort', x: P(566, 578)[0], y: P(566, 578)[1], to: 'c-foyer' }],
+      polys: GEO.h9, screen: 'S', seatMap: MAP_H9, doors: D('h9'),
       pricing: { hourly: 120000, dayRate: 0, minHours: 2 },
       notes: 'HELYŐRZŐ ülésrend – ehhez a teremhez nem érkezett teremkép, pontosítandó.' }),
-    {
-      id: 'c-wc', name: 'Mosdók (Comfort)', type: 'service', level: 'comfort', area: 106.3,
-      rects: [R(1060, 450, 1120, 565)], height: 3, standing: 0, seated: 0,
-      pricing: { hourly: 0, dayRate: 0, minHours: 0 }, notes: 'Nem bérelhető kiszolgáló tér.',
-    },
+    svc('c-wc', 'Mosdók (Comfort)', 'comfort', 112.6, GEO.c_wc),
+    svc('c-corr', 'Terem-közlekedők (Comfort)', 'comfort', 95.2, [...GEO.c_h2corr, ...GEO.c_h4corr, ...GEO.c_h5corr], true),
+    svc('c-misc', 'Be- és kijáratok (Comfort)', 'comfort', 0, GEO.c_misc, true),
 
     // ---------------- PREMIUM (6. em.) ----------------
     {
-      id: 'p-foyer', name: 'Premium előtér', type: 'foyer', level: 'premium', area: 175.8,
-      rects: [R(455, 445, 1060, 570), R(644, 570, 714, 707)],
-      height: 4, standing: 120, seated: 0,
-      pricing: { hourly: 120000, dayRate: 0, minHours: 3 },
-      notes: '5.38.01 Belső közlekedő. A 120 fős állókapacitás BECSLÉS – pontosítandó.',
+      id: 'p-foyer', name: 'Premium előtér', type: 'foyer', level: 'premium', area: 339.1,
+      polys: GEO.p_foyer, height: 4, standing: 250, seated: 0,
+      pricing: { hourly: 150000, dayRate: 0, minHours: 3 },
+      notes: '5.38.01 Belső közlekedő (175,8 m²) + az 5.21.01 Közös területek északi része a mozgólépcsőnél és a büfépultnál. A 250 fős állókapacitás BECSLÉS – pontosítandó.',
     },
     {
-      id: 'restaurant', name: 'Premium étterem', type: 'restaurant', level: 'premium', area: 366.8,
-      rects: [R(355, 445, 455, 750), R(240, 445, 355, 505), R(200, 690, 355, 750)],
-      height: 4, standing: 200, standingMin: 150, seated: 100, seatsPerTable: 4,
+      id: 'restaurant', name: 'Premium étterem', type: 'restaurant', level: 'premium', area: 203.6,
+      polys: GEO.restaurant, height: 4, standing: 200, standingMin: 150, seated: 100, seatsPerTable: 4,
       pricing: { hourly: 180000, dayRate: 0, minHours: 3 },
-      notes: '5.21.01 Közös területek. Ültetve (saját bútorzattal) 100 fő, könyöklős elrendezésben 150–200 fő.',
+      notes: 'Az 5.21.01 Közös területek konyha előtti (déli) része. Ültetve (saját bútorzattal) 100 fő, könyöklős elrendezésben 150–200 fő.',
     },
-    {
-      id: 'kitchen', name: 'Konyha', type: 'service', level: 'premium', area: 82.3,
-      rects: [R(230, 752, 420, 815)], height: 3, standing: 0, seated: 0,
-      pricing: { hourly: 0, dayRate: 0, minHours: 0 }, notes: 'Nem bérelhető kiszolgáló tér.',
-    },
-    {
-      id: 'p-wc', name: 'Mosdók (Premium)', type: 'service', level: 'premium', area: 43.6,
-      rects: [R(750, 470, 860, 510)], height: 3, standing: 0, seated: 0, hidden: true,
-      pricing: { hourly: 0, dayRate: 0, minHours: 0 }, notes: 'Nem bérelhető kiszolgáló tér.',
-    },
+    svc('kitchen', 'Konyha', 'premium', 82.6, GEO.kitchen),
+    svc('p-buffet', 'Büfépult', 'premium', 8.8, GEO.p_buffet),
+    svc('p-wc', 'Mosdók (Premium)', 'premium', 49.1, GEO.p_wc),
+    svc('p-misc', 'Közlekedők, be- és kijáratok (Premium)', 'premium', 0, GEO.p_misc, true),
     hall({ id: 'h11', number: 11, name: '11-es terem (1-es galéria)', type: 'gallery', parent: 'h1', level: 'premium', area: 63.8,
-      rects: [R(200, 368, 385, 440)], screen: 'N', rake: 0.35, seatMap: MAP_G11,
-      doors: [{ level: 'premium', x: P(292, 440)[0], y: P(292, 440)[1], to: 'restaurant' }],
+      polys: GEO.h11, screen: 'N', rake: 0.35, seatMap: MAP_G11, doors: D('h11'),
       pricing: { hourly: 80000, dayRate: 0, minHours: 2 },
-      notes: 'Az 1-es terem Premium szintről megközelíthető galériája (közös vászon).' }),
+      notes: '5.37.01. Az 1-es terem Premium szintről megközelíthető galériája (közös vászon).' }),
     hall({ id: 'h12', number: 12, name: '12-es terem (2-es galéria)', type: 'gallery', parent: 'h2', level: 'premium', area: 85.0,
-      rects: [R(440, 390, 668, 440)], screen: 'N', rake: 0.35, seatMap: MAP_G12,
-      doors: [{ level: 'premium', x: P(600, 440)[0], y: P(600, 440)[1], to: 'p-foyer' }],
+      polys: GEO.h12, screen: 'N', rake: 0.35, seatMap: MAP_G12, doors: D('h12'),
       pricing: { hourly: 90000, dayRate: 0, minHours: 2 },
-      notes: 'A 2-es terem Premium szintről megközelíthető galériája (közös vászon).' }),
+      notes: '5.42.02. A 2-es terem Premium szintről megközelíthető galériája (közös vászon).' }),
     hall({ id: 'h13', number: 13, name: '13-as terem', level: 'premium', area: 150.8,
-      rects: [R(683, 325, 843, 445)], screen: 'N', rake: 0.25, seatMap: MAP_H13,
-      doors: [{ level: 'premium', x: P(763, 445)[0], y: P(763, 445)[1], to: 'p-foyer' }],
+      polys: GEO.h13, screen: 'N', rake: 0.25, seatMap: MAP_H13, doors: D('h13'),
       pricing: { hourly: 160000, dayRate: 0, minHours: 2 } }),
     hall({ id: 'h16', number: 16, name: '16-os terem', level: 'premium', area: 109.2,
-      rects: [R(714, 578, 848, 700)], screen: 'S', rake: 0.3, seatMap: MAP_H16,
-      doors: [{ level: 'premium', x: P(780, 578)[0], y: P(780, 578)[1], to: 'p-foyer' }],
+      polys: GEO.h16, screen: 'S', rake: 0.3, seatMap: MAP_H16, doors: D('h16'),
       pricing: { hourly: 130000, dayRate: 0, minHours: 2 } }),
     hall({ id: 'h17', number: 17, name: '17-es terem', level: 'premium', area: 121.8,
-      rects: [R(683, 707, 843, 815)], screen: 'S', rake: 0.3, seatMap: MAP_H17,
-      doors: [{ level: 'premium', x: P(698, 707)[0], y: P(698, 707)[1], to: 'p-foyer' }],
+      polys: GEO.h17, screen: 'S', rake: 0.3, seatMap: MAP_H17, doors: D('h17'),
       pricing: { hourly: 130000, dayRate: 0, minHours: 2 } }),
     hall({ id: 'h18', number: 18, name: '18-as terem', level: 'premium', area: 121.7,
-      rects: [R(512, 707, 668, 815)], screen: 'S', rake: 0.3, seatMap: MAP_H18,
-      doors: [{ level: 'premium', x: P(657, 707)[0], y: P(657, 707)[1], to: 'p-foyer' }],
+      polys: GEO.h18, screen: 'S', rake: 0.3, seatMap: MAP_H18, doors: D('h18'),
       pricing: { hourly: 130000, dayRate: 0, minHours: 2 } }),
     hall({ id: 'h19', number: 19, name: '19-es terem', level: 'premium', area: 126.0,
-      rects: [R(488, 578, 643, 700)], screen: 'S', rake: 0.3, seatMap: MAP_H19,
-      doors: [{ level: 'premium', x: P(566, 578)[0], y: P(566, 578)[1], to: 'p-foyer' }],
+      polys: GEO.h19, screen: 'S', rake: 0.3, seatMap: MAP_H19, doors: D('h19'),
       pricing: { hourly: 140000, dayRate: 0, minHours: 2 } }),
   ],
 
-  // Szintek közötti kapcsolatok (mozgólépcső / lépcső / lift)
+  // Beépített bútorok az 5. emeleti „AULA BEÉPÍTETT BÚTORTERV” szerint (kék íves elem, piros kör alakú elemek)
+  furniture: [
+    ...GEO.blue.map((poly) => ({ level: 'comfort', kind: 'poly', poly, height: 0.45, color: '#33489a' })),
+    ...GEO.red.map(([[x, y], r]) => ({ level: 'comfort', kind: 'round', x, y, r, height: 0.45, color: '#e0443a' })),
+  ],
+
+  // Szintek közötti kapcsolat: alsó (Comfort) kezdőpont, irány (dx, dy) a felső vég felé
   connectors: [
-    { id: 'esc1', name: 'Mozgólépcső / lépcső', from: 'c-foyer', to: 'restaurant',
-      x: P(300, 620)[0], y: P(300, 620)[1], dx: 0, dy: 1, length: 9, width: 2.4 },
+    { id: 'esc1', name: 'Mozgólépcső', from: 'c-foyer', to: 'p-foyer', x: 19.9, y: 45.3, dx: 0, dy: -1, length: 10.7, width: 2.4 },
   ],
 
   // Azonos szinten szomszédos, külön bérelhető terek határa
   separators: [
-    { id: 'sep1', a: 'restaurant', b: 'p-foyer', x1: P(455, 450)[0], y1: P(455, 450)[1], x2: P(455, 568)[0], y2: P(455, 568)[1] },
+    { id: 'sep1', a: 'restaurant', b: 'p-foyer', x1: GEO.sep[0][0], y1: GEO.sep[0][1], x2: GEO.sep[1][0], y2: GEO.sep[1][1] },
   ],
 
-  // Egyéb jelölések
-  markers: [
-    { level: 'comfort', name: 'Bejárat (Etele Plaza)', x: P(205, 600)[0], y: P(205, 600)[1] },
-  ],
+  // Egyéb jelölések (szint, név, x, y)
+  markers: [],
 
   packages: [
     { id: 'pk-prem-4-5', name: 'Premium szint + 4-es és 5-ös terem', popular: true,
