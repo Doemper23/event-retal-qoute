@@ -576,13 +576,17 @@ export function renderSpaceListPanel(app) {
     ${groups
       .map(
         ({ L, items }) => `<div class="slp-level">${esc(L.short || L.name)}</div>
-      ${items
-        .map((s) => {
+      ${[items.filter(isRentable), items.filter((s) => !isRentable(s))]
+        .map((list, gi) => {
+          const html = list.map((s) => {
           const caps = capacities(s, app.data.seatTypes);
           const cap = caps.theater ? `${caps.theater} hely` : caps.seated && caps.standing ? `${caps.seated}/${caps.standing} fő` : caps.standing ? `${caps.standing} fő` : '';
           const on = !!app.quote.spaces[s.id];
           return `<button type="button" class="slp-item ${s.id === sel ? 'sel' : ''} ${on ? 'on' : ''} ${isRentable(s) ? '' : 'svc'}" data-sel="${esc(s.id)}">
             <i></i><span>${esc(s.name)}</span><small>${cap || (s.area ? fmtNum(s.area) + ' m²' : '')}</small></button>`;
+          }).join('');
+          if (!gi || !list.length) return html;
+          return `<details class="slp-svc" ${list.some((s) => s.id === sel) ? 'open' : ''}><summary>Kiszolgáló helyiségek (${list.length})</summary>${html}</details>`;
         })
         .join('')}`,
       )

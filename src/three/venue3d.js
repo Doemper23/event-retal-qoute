@@ -8,6 +8,7 @@ import { capacities, isSeatingHall, isRentable } from '../calc.js';
 
 const GAP = { exploded: 14, premium: 0, both: 0, comfort: 26 };
 const WALL_T = 0.2;
+const LINING_T = 0.1; // termek belső falburkolata
 const CUT_H = 3.0; // „levágott” falmagasság, hogy felülről belássunk
 
 const COLORS = {
@@ -600,6 +601,7 @@ export class Venue3D {
     this.sun.position.set(this.center.x - 40, 90, this.center.y - 35);
 
     for (const s of this.data.spaces) this._buildSpace(s);
+    this._buildStructure();
     this._buildFurniture();
     this._buildConnectors();
     this._buildSeparators();
@@ -945,9 +947,11 @@ export class Venue3D {
         const L = Math.min(s1, len) - Math.max(s0, 0);
         if (L < 0.05) continue;
         const mid = (Math.max(s0, 0) + Math.min(s1, len)) / 2;
-        const cx = a[0] + ux * mid, cz = a[1] + uy * mid;
+        const T = styled ? LINING_T : WALL_T;
+        const off = styled ? LINING_T / 2 + 0.01 : 0; // a burkolat a teremben, a szerkezeti fal belső síkján
+        const cx = a[0] + ux * mid + inx * off, cz = a[1] + uy * mid + iny * off;
         const box = (y, h, m) => {
-          const geo = new THREE.BoxGeometry(L, h, WALL_T);
+          const geo = new THREE.BoxGeometry(L, h, T);
           if (Array.isArray(m) && m[innerIdx]?.userData?.worldUV) {
             const k = m[innerIdx].userData.worldUV;
             const uv = geo.attributes.uv;
@@ -974,7 +978,7 @@ export class Venue3D {
         if (hh > lowH + 0.05) box(y0 + lowH, hh - lowH, arr(mat.inner, mat.cap));
         if (mat.led && hh > 2) {
           const strip = new THREE.Mesh(new THREE.BoxGeometry(L * 0.96, 0.05, 0.03), mat.led);
-          strip.position.set(cx + inx * (WALL_T / 2 + 0.02), y0 + lowH + (hh - lowH) * 0.55, cz + iny * (WALL_T / 2 + 0.02));
+          strip.position.set(cx + inx * (T / 2 + 0.02), y0 + lowH + (hh - lowH) * 0.55, cz + iny * (T / 2 + 0.02));
           strip.rotation.y = rot;
           g.add(strip);
         }
@@ -1099,6 +1103,43 @@ export class Venue3D {
     if (rented && guests) this._people(g, seatPts.slice(0, guests), hash(s.id) + 5, true);
   }
 
+  /** Falszerkezet és korlátok az alaprajzból (data.structure). */
+  _buildStructure() {
+    const st = this.data.structure || {};
+    const shapeOf = (pg) => {
+      const sh = new THREE.Shape(pg.o.map(([x, y]) => new THREE.Vector2(x, y)));
+      for (const h of pg.h || []) sh.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
+      return sh;
+    };
+    const extrude = (list, h) =>
+      (list || []).filter((pg) => pg.o?.length > 2).map((pg) => {
+        const g = new THREE.ExtrudeGeometry(shapeOf(pg), { depth: h, bevelEnabled: false });
+        g.rotateX(Math.PI / 2);
+        g.translate(0, h, 0);
+        return g;
+      });
+    const wallTop = this._mat('#55524d', { roughness: 0.9 });
+    const wallSide = this._mat('#e2ddd4', { roughness: 0.9 });
+    for (const lvl of ['comfort', 'premium']) {
+      const g = this._groupFor(lvl);
+      for (const wg of extrude(st.walls?.[lvl], CUT_H)) {
+        // ExtrudeGeometry csoportjai: 0 = fedőlapok, 1 = oldalfalak
+        const m = new THREE.Mesh(wg, [wallTop, wallSide]);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        g.add(m);
+      }
+      for (const rg of extrude(st.rails?.[lvl], 1.1)) {
+        const premium = lvl === 'premium';
+        const mat = premium
+          ? this._mat('#d2b27e', { roughness: 0.6 }) // Premium: tölgylécezett korlát
+          : this._mat('#bfe0f0', { transparent: true, opacity: 0.38, roughness: 0.1, metalness: 0.1, depthWrite: false }); // Comfort: üvegkorlát
+        const m = new THREE.Mesh(rg, premium ? mat : [this._mat('#9aa3ab', { metalness: 0.6, roughness: 0.3 }), mat]);
+        g.add(m);
+      }
+    }
+  }
+
   _buildFurniture() {
     for (const f of this.data.furniture || []) {
       const g = this._groupFor(f.level);
@@ -1214,7 +1255,6 @@ export class Venue3D {
       this.root.add(m);
       this.connectorMeshes.push({ mesh: m, c });
       this._placeConnector(m, c);
-      this._balustrade(c, w);
       if (fromOn !== toOn) {
         const len = Number(c.length) || 8;
         const n = Math.hypot(c.dx || 0, c.dy || 0) || 1;

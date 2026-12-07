@@ -126,7 +126,8 @@ export const SPACE_STYLE = {
 };
 
 const D = (id) => GEO.doors[id] || [];
-const svc = (id, name, level, area, polys, noWalls = false) => ({
+// a falakat a közös falszerkezet (structure) adja, ezért a kiszolgáló terek saját fal nélkül épülnek
+const svc = (id, name, level, area, polys, noWalls = true) => ({
   id, name, type: 'service', level, area, polys, noWalls, height: 2.6, standing: 0, seated: 0,
   pricing: { hourly: 0, dayRate: 0, minHours: 0 }, notes: 'Nem bérelhető kiszolgáló tér.',
 });
@@ -144,7 +145,7 @@ const hall = (o) => ({
 });
 
 export const DEFAULT_DATA = {
-  version: 3,
+  version: 4,
   settings: {
     venueName: 'ETELE Cinema',
     companyName: 'ETELE Cinema – Rendezvények',
@@ -216,8 +217,9 @@ export const DEFAULT_DATA = {
       pricing: { hourly: 120000, dayRate: 0, minHours: 2 },
       notes: 'HELYŐRZŐ ülésrend – ehhez a teremhez nem érkezett teremkép, pontosítandó.' }),
     svc('c-wc', 'Mosdók (Comfort)', 'comfort', 112.6, GEO.c_wc),
-    svc('c-corr', 'Terem-közlekedők (Comfort)', 'comfort', 95.2, [...GEO.c_h2corr, ...GEO.c_h4corr, ...GEO.c_h5corr], true),
+    svc('c-corr', 'Terem-közlekedők (Comfort)', 'comfort', 110.6, [...GEO.c_h1corr, ...GEO.c_h2corr, ...GEO.c_h4corr, ...GEO.c_h5corr], true),
     svc('c-misc', 'Be- és kijáratok (Comfort)', 'comfort', 0, GEO.c_misc, true),
+    ...GEO.svc5.map((r) => svc(r.id, r.name, 'comfort', r.area, r.polys)).map((s, i) => ({ ...s, code: GEO.svc5[i].code, notes: `${GEO.svc5[i].code} – nem bérelhető kiszolgáló helyiség (alaprajz szerint).` })),
 
     // ---------------- PREMIUM (6. em.) ----------------
     {
@@ -236,6 +238,7 @@ export const DEFAULT_DATA = {
     svc('p-buffet', 'Büfépult', 'premium', 8.8, GEO.p_buffet),
     svc('p-wc', 'Mosdók (Premium)', 'premium', 49.1, GEO.p_wc),
     svc('p-misc', 'Közlekedők, be- és kijáratok (Premium)', 'premium', 0, GEO.p_misc, true),
+    ...GEO.svc6.filter((r) => r.area >= 3).map((r) => svc(r.id, r.name, 'premium', r.area, r.polys)),
     hall({ id: 'h11', number: 11, name: '11-es terem (1-es galéria)', type: 'gallery', parent: 'h1', level: 'premium', area: 63.8,
       polys: GEO.h11, screen: 'N', rake: 0.35, seatMap: MAP_G11, doors: D('h11'),
       pricing: { hourly: 80000, dayRate: 0, minHours: 2 },
@@ -261,12 +264,13 @@ export const DEFAULT_DATA = {
       pricing: { hourly: 140000, dayRate: 0, minHours: 2 } }),
   ],
 
-  // Az 5. emeleti „AULA BEÉPÍTETT BÚTORTERV” elemei. A bejárás fotói alapján (VALÓSZÍNŰSÍTVE):
-  // a kék íves sáv a sötét gránitpadlóba rakott fehér kőburkolat-sáv, a piros körök a sötét, kerek oszlopok.
-  furniture: [
-    ...GEO.blue.map((poly) => ({ level: 'comfort', kind: 'inlay', poly, height: 0.02, color: '#ebe8e1' })),
-    ...GEO.red.map(([[x, y], r]) => ({ level: 'comfort', kind: 'column', x, y, r, height: 4.3, color: '#2b2c31' })),
-  ],
+  // Falszerkezet az alaprajzokból: a helyiségek közötti sávok + zárt üregek (aknák, lépcsők) tömören,
+  // nyílások a terem-ajtóknál és a közlekedők között; az atrium felé nyitott élek korlátként.
+  // Sokszög: { o: külső körvonal, h: [lyukak] } méterben.
+  structure: { walls: GEO.walls, rails: GEO.glass },
+
+  // Egyedi berendezési tárgyak (kind: poly | round | column | inlay) – alapból üres.
+  furniture: [],
 
   // Szintek közötti kapcsolat: alsó (Comfort) kezdőpont, irány (dx, dy) a felső vég felé
   connectors: [

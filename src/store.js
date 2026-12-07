@@ -31,6 +31,24 @@ export function loadData() {
 
 /** Régebbi mentés: az új (alaprajz szerinti) geometria, a felhasználó árai, kapacitásai, csomagjai megmaradnak. */
 function migrate(old) {
+  if (old.version >= 2) {
+    // v2/v3 -> v4: új, teljes alaprajzi geometria és falszerkezet; a felhasználó adatai maradnak
+    const n = clone(DEFAULT_DATA);
+    n.settings = { ...n.settings, ...old.settings, levels: n.settings.levels };
+    for (const k of ['packages', 'extras', 'seatTypes', 'markers']) if (old[k]) n[k] = old[k];
+    const byId = Object.fromEntries((old.spaces || []).map((s) => [s.id, s]));
+    const KEEP = ['name', 'pricing', 'seatMap', 'screen', 'rake', 'seated', 'standing', 'standingMin', 'seatsPerTable', 'theme', 'officialSeats', 'badge', 'notes', 'hidden', 'height'];
+    for (const s of n.spaces) {
+      const o = byId[s.id];
+      if (!o) continue;
+      for (const k of KEEP) if (o[k] !== undefined) s[k] = clone(o[k]);
+    }
+    // a felhasználó által létrehozott terek megmaradnak
+    const known = new Set(n.spaces.map((s) => s.id));
+    for (const o of old.spaces || []) if (!known.has(o.id) && !DEFAULT_IDS_V3.has(o.id)) n.spaces.push(o);
+    saveData(n);
+    return n;
+  }
   if (old.version === 2) {
     // v2 -> v3: a felhasználó adatai maradnak; új színvilág, hivatalos férőhely, bútorréteg
     const n = clone(old);
@@ -59,6 +77,7 @@ function migrate(old) {
   saveData(n);
   return n;
 }
+const DEFAULT_IDS_V3 = new Set(['c-foyer','h1','h2','h3','h4','h5','h6','h7','h8','h9','c-wc','c-corr','c-misc','p-foyer','restaurant','kitchen','p-buffet','p-wc','p-misc','h11','h12','h13','h16','h17','h18','h19']);
 export const saveData = (d) => write(DATA_KEY, d);
 export const resetData = () => {
   localStorage.removeItem(DATA_KEY);

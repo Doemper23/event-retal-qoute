@@ -253,3 +253,8 @@ body.printing .topbar, body.printing main { display: none; }
 .v3d-label.mini:hover { opacity: 1; }
 label > .lbl { display: block; }
 body.noscroll .topbar { display: none; }
+
+/* térlista: kiszolgáló helyiségek csukható csoportja */
+.slp-svc summary { cursor: pointer; font-size: 12px; color: #6b6f68; padding: 6px 8px; list-style: none; }
+.slp-svc summary::before { content: '▸ '; }
+.slp-svc[open] summary::before { content: '▾ '; }
