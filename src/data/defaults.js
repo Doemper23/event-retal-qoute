@@ -93,6 +93,38 @@ const MAP_H17 = [...rep('..SSSSSSSS..', 4), 'LLSSSSSSSSLL'];
 const MAP_H18 = [...rep('.SSSSSSSS', 4), 'LLSSSSSLL'];
 const MAP_H19 = [...rep('..SSSSSSSSSSS..', 4), 'LLSSSSLLSSSSSLL'];
 
+
+// ---------------------------------------------------------------------------
+// Színvilág a hivatalos ETELE Cinema virtuális bejárás (cinextcdn.hu) panorámaképei alapján.
+// wall: felső falburkolat, lower: alsó (akusztikus) falsáv, led: fénycsík, floor: padló,
+// seats: ülésszínek (az első a domináns; mix: 'random' = vegyes, sokszínű), recliner: motoros fotel dió asztalkával.
+// officialSeats: a bejárásban közölt férőhelyszám (összevetéshez; a kapacitást az ülésrend adja).
+export const SPACE_STYLE = {
+  'c-foyer': { theme: { floorStyle: 'granite' } },
+  'p-foyer': { theme: { floorStyle: 'swirl' } },
+  restaurant: { theme: { floorStyle: 'triangles', tables: '#4a4d52', chairs: ['#e6dfd0', '#3e4b45', '#55595f', '#7d927f'] } },
+  'c-corr': { theme: { floorStyle: 'hexWarm' } },
+  'c-misc': { theme: { floorStyle: 'hexWarm' } },
+  'p-misc': { theme: { floorStyle: 'hexSage' } },
+  'p-buffet': { theme: { counter: true } },
+  h1: { officialSeats: 191, theme: { wall: '#b3212c', led: '#d8d8d8', floor: '#3e4048', seats: ['#c8323c', '#a3222c', '#e04b52'] } },
+  h11: { officialSeats: 38, theme: { wall: '#b3212c', floor: '#3e4048', seats: ['#b52a34', '#8f1f28'], recliner: true } },
+  h2: { officialSeats: 287, theme: { wall: '#1f4c9e', led: '#ff3355', floor: '#3e4048', seats: ['#2a62c9', '#1d4fae', '#3d7ae0'] } },
+  h12: { officialSeats: 36, theme: { wall: '#1f4c9e', led: '#ff3355', floor: '#3e4048', seats: ['#3a4462', '#2c3349'], recliner: true } },
+  h3: { officialSeats: 71, theme: { wall: '#a9c83a', led: '#4a63ff', floor: '#474a55', seats: ['#a8cf3c', '#6f9a3a', '#c4dd5c'] } },
+  h4: { officialSeats: 230, theme: { wall: '#16858a', led: '#d6ecff', floor: '#2f3a44', seats: ['#1aa1a8', '#10808c', '#36bfc4', '#0d6d78'] } },
+  h5: { badge: 'PIXEL', officialSeats: 213, theme: { wall: '#3b4a66', wallPixel: ['#4a5566', '#2f6fe0', '#1aa1a8', '#7a3fa0', '#c8324a', '#8a96a8'], led: '#8fd8ff', floorStyle: 'pixel', floor: '#55607a', seats: ['#2f6fe0', '#22b3c6', '#7a3fa0', '#d0378a', '#4b5566', '#2148a8'], mix: 'random' } },
+  h6: { officialSeats: 67, theme: { wall: '#2456c4', led: '#c77dff', floor: '#40434c', seats: ['#2e6fe0', '#2456c4', '#4a5568'] } },
+  h7: { officialSeats: 59, theme: { wall: '#c4202c', led: '#ff6b5a', floor: '#3f4148', seats: ['#d6303a', '#9e1f2a', '#e5484d'] } },
+  h8: { officialSeats: 69, theme: { wall: '#14958f', led: '#7ff5ea', floor: '#30393f', seats: ['#20b2aa', '#11908c', '#2ac5c0'] } },
+  h9: { badge: 'KIDS', officialSeats: 86, theme: { wall: '#1f3290', wallPixel: ['#1f3290', '#3cae4a', '#e0473c', '#2a8bd8', '#f0f0f0'], led: '#5b7bff', floorStyle: 'kids', floor: '#26386e', seats: ['#e8463c', '#2f6fe0', '#46b84a', '#f2c230', '#e06aa0', '#3fc0e0'], mix: 'random' } },
+  h13: { officialSeats: 59, theme: { wall: '#e9e6df', lower: '#1d2a4a', led: '#3d6bff', floor: '#3a4660', seats: ['#ece6d8'], recliner: true } },
+  h16: { officialSeats: 39, theme: { wall: '#1f4ab8', led: '#5b8cff', floor: '#3a4660', seats: ['#ece6d8'], recliner: true } },
+  h17: { officialSeats: 44, theme: { wall: '#b51e2a', led: '#ffb15a', floor: '#3e4048', seats: ['#ece6d8'], recliner: true } },
+  h18: { officialSeats: 41, theme: { wall: '#8e1b24', led: '#ffb15a', floor: '#3e4048', seats: ['#ece6d8'], recliner: true } },
+  h19: { officialSeats: 48, theme: { wall: '#3b3d43', led: '#e0a64a', floor: '#3e4048', seats: ['#ece6d8'], recliner: true } },
+};
+
 const D = (id) => GEO.doors[id] || [];
 const svc = (id, name, level, area, polys, noWalls = false) => ({
   id, name, type: 'service', level, area, polys, noWalls, height: 2.6, standing: 0, seated: 0,
@@ -112,7 +144,7 @@ const hall = (o) => ({
 });
 
 export const DEFAULT_DATA = {
-  version: 2,
+  version: 3,
   settings: {
     venueName: 'ETELE Cinema',
     companyName: 'ETELE Cinema – Rendezvények',
@@ -229,10 +261,11 @@ export const DEFAULT_DATA = {
       pricing: { hourly: 140000, dayRate: 0, minHours: 2 } }),
   ],
 
-  // Beépített bútorok az 5. emeleti „AULA BEÉPÍTETT BÚTORTERV” szerint (kék íves elem, piros kör alakú elemek)
+  // Az 5. emeleti „AULA BEÉPÍTETT BÚTORTERV” elemei. A bejárás fotói alapján (VALÓSZÍNŰSÍTVE):
+  // a kék íves sáv a sötét gránitpadlóba rakott fehér kőburkolat-sáv, a piros körök a sötét, kerek oszlopok.
   furniture: [
-    ...GEO.blue.map((poly) => ({ level: 'comfort', kind: 'poly', poly, height: 0.45, color: '#33489a' })),
-    ...GEO.red.map(([[x, y], r]) => ({ level: 'comfort', kind: 'round', x, y, r, height: 0.45, color: '#e0443a' })),
+    ...GEO.blue.map((poly) => ({ level: 'comfort', kind: 'inlay', poly, height: 0.02, color: '#ebe8e1' })),
+    ...GEO.red.map(([[x, y], r]) => ({ level: 'comfort', kind: 'column', x, y, r, height: 4.3, color: '#2b2c31' })),
   ],
 
   // Szintek közötti kapcsolat: alsó (Comfort) kezdőpont, irány (dx, dy) a felső vég felé
@@ -293,6 +326,8 @@ export const DEFAULT_DATA = {
     { id: 'x-clean', category: 'Egyéb', name: 'Takarítás', unit: 'flat', price: 120000 },
   ],
 };
+
+for (const sp of DEFAULT_DATA.spaces) if (SPACE_STYLE[sp.id]) Object.assign(sp, structuredClone(SPACE_STYLE[sp.id]));
 
 export const UNIT_LABELS = {
   per_person: 'Ft/fő',

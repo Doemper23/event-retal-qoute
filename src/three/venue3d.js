@@ -36,6 +36,88 @@ const COLORS = {
   chair: 0x7a5236,
   select: 0xffc21a,
 };
+const OAK = '#c9a77c';
+const FADE_TO = new THREE.Color('#c4c4c4');
+const FADE_K = 0.38; // nem bérelt terek színei ennyire halványodnak
+
+/** Szín; nem bérelt térnél a szürke felé halványítva. */
+function tone(hex, rented, k = FADE_K) {
+  const c = new THREE.Color(hex);
+  return rented ? c : c.lerp(FADE_TO, k);
+}
+
+/** Ismétlődő padló-mintázatok (1 textúraegység = tile méter). */
+const PATTERNS = {
+  granite: { tile: 3, draw(ctx, S, r) {
+    ctx.fillStyle = '#44444a'; ctx.fillRect(0, 0, S, S);
+    for (let i = 0; i < 9000; i++) {
+      const v = 50 + Math.floor(r() * 60);
+      ctx.fillStyle = `rgb(${v},${v},${v + 4})`;
+      ctx.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 3);
+    }
+    for (let i = 0; i < 220; i++) { ctx.fillStyle = 'rgba(235,235,240,0.9)'; ctx.fillRect(r() * S, r() * S, 1.5, 1.5); }
+    ctx.strokeStyle = 'rgba(200,170,120,0.35)'; ctx.lineWidth = 1.5; ctx.beginPath();
+    ctx.moveTo(0, S * 0.3); ctx.bezierCurveTo(S * 0.3, S * 0.1, S * 0.6, S * 0.7, S, S * 0.45); ctx.stroke();
+  } },
+  swirl: { tile: 2, draw(ctx, S) {
+    ctx.fillStyle = '#5c625e'; ctx.fillRect(0, 0, S, S);
+    ctx.strokeStyle = '#8b928c'; ctx.lineWidth = 3;
+    for (let k = 0; k < 16; k++) {
+      ctx.beginPath();
+      for (let x = 0; x <= S; x += 8) {
+        const y = (k * S) / 16 + Math.sin((x / S) * Math.PI * 4 + k) * 10 + Math.sin((x / S) * Math.PI * 2) * 6;
+        x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+  } },
+  triangles: { tile: 1.6, draw(ctx, S) {
+    const cols = ['#dcdcd8', '#c3c4c0', '#aeafab', '#e8e8e4'];
+    const n = 4, c = S / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const x = i * c, y = j * c;
+      ctx.fillStyle = cols[(i + j) % 4]; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + c, y); ctx.lineTo(x, y + c); ctx.fill();
+      ctx.fillStyle = cols[(i + j + 2) % 4]; ctx.beginPath(); ctx.moveTo(x + c, y); ctx.lineTo(x + c, y + c); ctx.lineTo(x, y + c); ctx.fill();
+    }
+  } },
+  hexWarm: { tile: 3, draw(ctx, S, r) { hexCarpet(ctx, S, r, '#6b6967', '#8c8a86', ['#bcae99', '#8a7b6b', '#57524f', '#d6cab8']); } },
+  hexSage: { tile: 3, draw(ctx, S, r) { hexCarpet(ctx, S, r, '#5f6662', '#88908b', ['#9fb8aa', '#6f8a7e', '#7a6b78', '#c9d3cc']); } },
+  pixel: { tile: 2.4, draw(ctx, S, r) {
+    const cols = ['#3e4a63', '#2148a8', '#8a96a8', '#b02a48', '#c8ccd6', '#4d5a78'];
+    ctx.save(); ctx.translate(S / 2, S / 2); ctx.rotate(Math.PI / 4);
+    const c = S / 4;
+    for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) { ctx.fillStyle = cols[Math.floor(r() * cols.length)]; ctx.fillRect(i * c, j * c, c - 3, c - 3); }
+    ctx.restore();
+  } },
+  kids: { tile: 4, draw(ctx, S, r) {
+    ctx.fillStyle = '#2a3c78'; ctx.fillRect(0, 0, S, S);
+    const cols = ['#b0306a', '#121a3a', '#3a5bc0', '#1d2a5c'];
+    for (let i = 0; i < 9; i++) { ctx.fillStyle = cols[i % 4]; ctx.beginPath(); ctx.arc(r() * S, r() * S, 20 + r() * 60, 0, Math.PI * 2); ctx.fill(); }
+  } },
+  pixelWall: { tile: 1.2, draw(ctx, S, r, cols) {
+    const n = 4, c = S / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { ctx.fillStyle = cols[Math.floor(r() * cols.length)]; ctx.fillRect(i * c + 2, j * c + 2, c - 4, c - 4); }
+  } },
+};
+function hexCarpet(ctx, S, r, base, line, cols) {
+  ctx.fillStyle = base; ctx.fillRect(0, 0, S, S);
+  ctx.strokeStyle = line; ctx.lineWidth = 2;
+  for (let k = 0; k < 20; k++) {
+    ctx.beginPath();
+    for (let x = 0; x <= S; x += 8) { const y = (k * S) / 20 + Math.sin((x / S) * Math.PI * 6 + k * 1.7) * 7; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  const R = S / 8, w = Math.sqrt(3) * R;
+  for (let row = -1; row < 6; row++) for (let col = -1; col < 6; col++) {
+    if (r() < 0.45) continue;
+    const cx = col * w + (row % 2 ? w / 2 : 0), cy = row * R * 1.5;
+    ctx.fillStyle = cols[Math.floor(r() * cols.length)];
+    ctx.beginPath();
+    for (let a = 0; a < 6; a++) { const t = Math.PI / 6 + (a * Math.PI) / 3; ctx.lineTo(cx + Math.cos(t) * (R - 2), cy + Math.sin(t) * (R - 2)); }
+    ctx.fill();
+  }
+}
+
 const PEOPLE = [0x2c3e50, 0x8e44ad, 0x34495e, 0xc0392b, 0x16a085, 0x7f8c8d, 0xd35400, 0x2d3436, 0x6c5ce7, 0x1e3799];
 
 // ------------------------------------------------------------------ geometriai segédfüggvények
@@ -255,7 +337,12 @@ export class Venue3D {
     const s = this.data?.spaces.find((x) => x.id === id);
     if (!s) return;
     if (this.view !== 'walk') {
-      if (s.level === 'comfort' && (s.spansLevels || 1) < 2 && this.levelMode === 'premium') this.setLevelMode('exploded');
+      if (s.level === 'comfort' && (s.spansLevels || 1) < 2 && this.levelMode !== 'comfort') {
+        // ha a Premium szint eltakarja, csak a Comfort szintet mutatjuk
+        const p = labelPoint(polysOf(s));
+        const covered = this.data.spaces.some((x) => x.level === 'premium' && polysOf(x).some((poly) => pointInPoly(p, poly)));
+        this.setLevelMode(covered ? 'comfort' : 'exploded');
+      }
       if (s.level === 'premium' && this.levelMode === 'comfort') this.setLevelMode('exploded');
     }
     this._buildHighlight();
@@ -374,6 +461,7 @@ export class Venue3D {
     window.removeEventListener('keydown', this._kd);
     window.removeEventListener('keyup', this._ku);
     this._clear();
+    for (const t of Object.values(this.texCache || {})) t.dispose();
     this.renderer.dispose();
   }
 
@@ -451,6 +539,26 @@ export class Venue3D {
     this.scene.add(this.root);
   }
 
+  /** Mintázat-textúra (példányonként gyorsítótárazva). */
+  _patternTex(name, colors) {
+    this.texCache = this.texCache || {};
+    const key = name + (colors ? colors.join() : '');
+    if (this.texCache[key]) return this.texCache[key];
+    const p = PATTERNS[name];
+    if (!p) return null;
+    const S = 512;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    p.draw(cv.getContext('2d'), S, rng(hash(key)), colors);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1 / p.tile, 1 / p.tile);
+    tex.anisotropy = 4;
+    this.texCache[key] = tex;
+    return tex;
+  }
+
   _mat(color, opts = {}) {
     const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.02, ...opts });
     this.disposables.push(m);
@@ -516,6 +624,41 @@ export class Venue3D {
     return m;
   }
 
+  /** Padló anyaga: mintázat (előterek, közlekedők) vagy a terem padlószíne. */
+  _floorMat(s, rented) {
+    const th = s.theme || {};
+    const tex = th.floorStyle ? this._patternTex(th.floorStyle) : null;
+    const hall = isSeatingHall(s);
+    if (tex) {
+      const polished = th.floorStyle === 'granite';
+      const tint = hall ? tone('#ffffff', rented, 0.3) : new THREE.Color(rented ? '#fff3e2' : '#ffffff');
+      return this._mat(tint, { map: tex, roughness: polished ? 0.28 : 0.95, metalness: polished ? 0.08 : 0 });
+    }
+    if (hall) return this._mat(tone(th.floor || '#3e4048', rented, 0.45));
+    let c = s.noWalls ? COLORS.floorMisc : COLORS.floorService;
+    if (s.type === 'foyer') c = rented ? COLORS.floorFoyerOn : COLORS.floorFoyer;
+    if (s.type === 'restaurant') c = rented ? COLORS.floorRestOn : COLORS.floorRest;
+    return this._mat(c);
+  }
+
+  /** Teremfal-anyagok: belső színes burkolat, alsó akusztikus sáv, külső tölgy, perem (narancs = bérelt). */
+  _hallWallStyle(s, rented) {
+    const th = s.theme || {};
+    let inner;
+    if (th.wallPixel?.length) {
+      const tex = this._patternTex('pixelWall', th.wallPixel);
+      inner = this._mat(tone('#ffffff', rented, 0.3), { map: tex });
+      inner.userData.worldUV = 1.2;
+    } else inner = this._mat(tone(th.wall || '#7a7f8a', rented));
+    return {
+      inner,
+      lower: this._mat(tone(th.lower || '#2c2e34', rented, 0.3)),
+      outer: this._mat(OAK, { roughness: 0.7 }),
+      cap: this._mat(rented ? COLORS.wallOn : '#8d877c', rented ? { emissive: 0x3a1800 } : {}),
+      led: th.led ? new THREE.MeshBasicMaterial({ color: tone(th.led, rented, 0.5) }) : null,
+    };
+  }
+
   _buildSpace(s) {
     if (s.hidden) return;
     const g = this._groupFor(s.level);
@@ -524,19 +667,25 @@ export class Venue3D {
     const polys = polysOf(s);
     if (!polys.length) return;
 
-    let floorColor = s.noWalls ? COLORS.floorMisc : COLORS.floorService;
-    if (s.type === 'foyer') floorColor = rented ? COLORS.floorFoyerOn : COLORS.floorFoyer;
-    if (s.type === 'restaurant') floorColor = rented ? COLORS.floorRestOn : COLORS.floorRest;
-    if (isSeatingHall(s)) floorColor = rented ? COLORS.floorHallOn : COLORS.floorHall;
-    const floorMat = this._mat(floorColor);
+    const floorMat = this._floorMat(s, rented);
     const thick = s.type === 'gallery' ? 0.35 : 0.15;
     for (const poly of polys) {
       const m = this._slab(poly, 0, thick, floorMat);
       m.userData.spaceId = s.id;
       g.add(m);
     }
+    if (s.theme?.counter) {
+      // büfépult: világító, bordázott fehér front, sötét pultlap
+      const front = this._mat('#efede6', { emissive: 0x4a4a40, roughness: 0.5 });
+      const top = this._mat('#3a3b40', { roughness: 0.4 });
+      for (const poly of polys) {
+        const m = this._slab(poly, 1.05, 1.05, front);
+        m.castShadow = true;
+        g.add(m, this._slab(poly, 1.1, 0.05, top));
+      }
+    }
     if (rented && !isSeatingHall(s)) {
-      const lm = new THREE.LineBasicMaterial({ color: 0x1f6f4a });
+      const lm = new THREE.LineBasicMaterial({ color: 0xe07a1f });
       this.disposables.push(lm);
       for (const poly of polys) {
         const pts = [...poly, poly[0]].map(([x, y]) => new THREE.Vector3(x, 0.04, y));
@@ -547,7 +696,7 @@ export class Venue3D {
     if (isSeatingHall(s)) this._buildHall(s, rented, a);
     if (s.type === 'restaurant') this._buildRestaurant(s, g, rented, a);
     if (s.type === 'foyer' && rented && a) this._buildCrowd(s, g, a.guests, 12);
-    if (s.type === 'service' && !s.noWalls) {
+    if (s.type === 'service' && !s.noWalls && !s.theme?.counter) {
       const mat = this._mat(COLORS.wallSvc);
       for (const poly of polys) this._walls(g, poly, 0, 2.4, [], mat);
     }
@@ -583,7 +732,8 @@ export class Venue3D {
     const tall = (s.spansLevels || 1) > 1;
     const gallery = s.type === 'gallery';
     const g = this._groupFor(s.level);
-    const wallMat = this._mat(rented ? COLORS.wallOn : COLORS.wallOff);
+    const wallMat = this._hallWallStyle(s, rented);
+    if (wallMat.led) this.disposables.push(wallMat.led);
     const doors = s.doors || [];
 
     if (tall) {
@@ -615,7 +765,8 @@ export class Venue3D {
     const seatD = Math.min(rowPitch * 0.62, 0.9);
     const seatH = rowPitch > 1.3 ? 1.0 : 0.85;
 
-    const tierMat = this._mat(rented ? COLORS.tierOn : COLORS.tierOff);
+    const th = s.theme || {};
+    const tierMat = this._mat(tone('#' + new THREE.Color(th.floor || '#3e4048').multiplyScalar(0.8).getHexString(), rented, 0.45));
     for (let i = 1; i < rows; i++) {
       const rise = i * rake;
       const [wx, wz, rot] = this._toWorld(s, 0, frontGap + i * rowPitch + rowPitch / 2);
@@ -626,9 +777,12 @@ export class Venue3D {
       g.add(box);
     }
 
+    const recl = !!th.recliner;
     const seatGeo = mergeGeometries([
-      new THREE.BoxGeometry(1, 0.35, 1).translate(0, 0.175, 0),
-      new THREE.BoxGeometry(1, 0.65, 0.22).translate(0, 0.35 + 0.325, 0.39),
+      new THREE.BoxGeometry(0.84, recl ? 0.42 : 0.35, 0.92).translate(0, recl ? 0.21 : 0.175, -0.02),
+      new THREE.BoxGeometry(0.84, recl ? 0.78 : 0.65, recl ? 0.3 : 0.22).translate(0, (recl ? 0.42 : 0.35) + (recl ? 0.39 : 0.325), recl ? 0.36 : 0.39),
+      new THREE.BoxGeometry(0.08, recl ? 0.62 : 0.55, 0.9).translate(-0.46, recl ? 0.31 : 0.275, 0),
+      new THREE.BoxGeometry(0.08, recl ? 0.62 : 0.55, 0.9).translate(0.46, recl ? 0.31 : 0.275, 0),
     ]);
     this.disposables.push(seatGeo);
     const typeColor = Object.fromEntries(this.data.seatTypes.map((t) => [t.code, t.color]));
@@ -648,7 +802,15 @@ export class Venue3D {
     const guests = rented && a ? Math.min(a.guests, order.length) : 0;
     const occupied = new Set(order.slice(0, guests).map((o) => o.k));
 
-    const inst = new THREE.InstancedMesh(seatGeo, this._mat(0xffffff), seats.length);
+    const pal = th.seats?.length ? th.seats : [typeColor.S || '#2563b0'];
+    const pr = rng(hash(s.id) + 11);
+    const seatColor = (st) => {
+      if (st.ch === 'X') return new THREE.Color('#2f3034');
+      if (st.ch === 'W') return tone('#e4e8ee', rented);
+      const k = th.mix === 'random' ? Math.floor(pr() * pal.length) : pr() < 0.6 || pal.length === 1 ? 0 : 1 + Math.floor(pr() * (pal.length - 1));
+      return tone(pal[Math.min(k, pal.length - 1)], rented);
+    };
+    const inst = new THREE.InstancedMesh(seatGeo, this._mat(0xffffff, { roughness: recl ? 0.55 : 0.85 }), seats.length);
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const col = new THREE.Color();
@@ -659,15 +821,25 @@ export class Venue3D {
       q.setFromAxisAngle(up, rot);
       m4.compose(new THREE.Vector3(wx, st.rise, wz), q, new THREE.Vector3(seatW, seatH, seatD));
       inst.setMatrixAt(k, m4);
-      if (rented) col.set(typeColor[st.ch] || '#2563b0');
-      else col.set(st.ch === 'X' ? 0x6d6d6d : COLORS.seatOff);
-      inst.setColorAt(k, col);
+      inst.setColorAt(k, seatColor(st));
       if (occupied.has(k)) heads.push({ x: wx, y: st.rise + 0.55, z: wz, rot });
     });
     inst.castShadow = true;
     inst.receiveShadow = true;
     inst.userData.spaceId = s.id;
     g.add(inst);
+
+    if (recl) {
+      // dió asztalkák a fotelek között
+      const tables = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.05, 0.42), this._mat(tone('#6b3f26', rented, 0.3), { roughness: 0.5 }), seats.length);
+      seats.forEach((st, k) => {
+        const [wx, wz, rot] = this._toWorld(s, st.u + colPitch / 2, st.v);
+        q.setFromAxisAngle(up, rot);
+        tables.setMatrixAt(k, m4.compose(new THREE.Vector3(wx, st.rise + 0.66 * seatH, wz), q, new THREE.Vector3(1, 1, 1)));
+      });
+      tables.castShadow = true;
+      g.add(tables);
+    }
 
     if (heads.length) {
       const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.16, 0.38, 3, 8), this._mat(0xffffff), heads.length);
@@ -734,6 +906,7 @@ export class Venue3D {
   _walls(g, poly, y0, height, doors, mat, railSide = null, railH = 1.0) {
     const n = poly.length;
     const railDir = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[railSide];
+    const styled = !mat.isMaterial;
     for (let i = 0; i < n; i++) {
       const a = poly[i];
       const b = poly[(i + 1) % n];
@@ -756,26 +929,55 @@ export class Venue3D {
         cur = Math.max(cur, g1);
       }
       if (cur < len) segs.push([cur, len]);
-      let hh = height;
-      if (railDir) {
-        let nx = uy, ny = -ux; // kifelé mutató normális
-        const mid = [(a[0] + b[0]) / 2 + nx * 0.2, (a[1] + b[1]) / 2 + ny * 0.2];
-        if (pointInPoly(mid, poly)) {
-          nx = -nx;
-          ny = -ny;
-        }
-        if (nx * railDir[0] + ny * railDir[1] > 0.7) hh = railH;
+      // befelé mutató normális
+      let inx = uy, iny = -ux;
+      const midP = [(a[0] + b[0]) / 2 + inx * 0.2, (a[1] + b[1]) / 2 + iny * 0.2];
+      if (!pointInPoly(midP, poly)) {
+        inx = -inx;
+        iny = -iny;
       }
+      let hh = height;
+      if (railDir && -inx * railDir[0] + -iny * railDir[1] > 0.7) hh = railH;
+      // a doboz lokális +z oldala a világban (-uy, ux) irányba néz
+      const innerIdx = -uy * inx + ux * iny > 0 ? 4 : 5;
+      const rot = -Math.atan2(uy, ux);
       for (const [s0, s1] of segs) {
         const L = Math.min(s1, len) - Math.max(s0, 0);
         if (L < 0.05) continue;
         const mid = (Math.max(s0, 0) + Math.min(s1, len)) / 2;
-        const m = new THREE.Mesh(new THREE.BoxGeometry(L, hh, WALL_T), mat);
-        m.position.set(a[0] + ux * mid, y0 + hh / 2, a[1] + uy * mid);
-        m.rotation.y = -Math.atan2(uy, ux);
-        m.castShadow = true;
-        m.receiveShadow = true;
-        g.add(m);
+        const cx = a[0] + ux * mid, cz = a[1] + uy * mid;
+        const box = (y, h, m) => {
+          const geo = new THREE.BoxGeometry(L, h, WALL_T);
+          if (Array.isArray(m) && m[innerIdx]?.userData?.worldUV) {
+            const k = m[innerIdx].userData.worldUV;
+            const uv = geo.attributes.uv;
+            for (let v = 0; v < uv.count; v++) uv.setXY(v, (uv.getX(v) * L) / k, (uv.getY(v) * h) / k);
+          }
+          const w = new THREE.Mesh(geo, m);
+          w.position.set(cx, y + h / 2, cz);
+          w.rotation.y = rot;
+          w.castShadow = true;
+          w.receiveShadow = true;
+          g.add(w);
+        };
+        if (!styled) {
+          box(y0, hh, mat);
+          continue;
+        }
+        const lowH = Math.min(hh, 1.3);
+        const arr = (inner, top) => {
+          const m = [mat.outer, mat.outer, top, mat.outer, mat.outer, mat.outer];
+          m[innerIdx] = inner;
+          return m;
+        };
+        box(y0, lowH, arr(mat.lower, hh > lowH + 0.05 ? mat.outer : mat.cap));
+        if (hh > lowH + 0.05) box(y0 + lowH, hh - lowH, arr(mat.inner, mat.cap));
+        if (mat.led && hh > 2) {
+          const strip = new THREE.Mesh(new THREE.BoxGeometry(L * 0.96, 0.05, 0.03), mat.led);
+          strip.position.set(cx + inx * (WALL_T / 2 + 0.02), y0 + lowH + (hh - lowH) * 0.55, cz + iny * (WALL_T / 2 + 0.02));
+          strip.rotation.y = rot;
+          g.add(strip);
+        }
       }
     }
   }
@@ -862,13 +1064,16 @@ export class Venue3D {
       : new THREE.CylinderGeometry(0.85, 0.85, 0.05, 24).translate(0, 0.75, 0);
     const tGeo = mergeGeometries([tableGeo, new THREE.CylinderGeometry(0.05, 0.05, 0.75, 6).translate(0, 0.375, 0)]);
     this.disposables.push(tGeo);
-    const tables = new THREE.InstancedMesh(tGeo, this._mat(rented ? COLORS.table : COLORS.tableOff), Math.max(1, pts.length));
+    const th = s.theme || {};
+    const tables = new THREE.InstancedMesh(tGeo, this._mat(tone(th.tables || COLORS.table, rented, 0.25), { roughness: 0.4 }), Math.max(1, pts.length));
     const chairGeo = mergeGeometries([
       new THREE.BoxGeometry(0.42, 0.06, 0.42).translate(0, 0.45, 0),
       new THREE.BoxGeometry(0.42, 0.45, 0.05).translate(0, 0.7, 0.19),
     ]);
     this.disposables.push(chairGeo);
-    const chairs = new THREE.InstancedMesh(chairGeo, this._mat(rented ? COLORS.chair : COLORS.tableOff), Math.max(1, pts.length * per));
+    const chairs = new THREE.InstancedMesh(chairGeo, this._mat(0xffffff), Math.max(1, pts.length * per));
+    const chairCols = th.chairs?.length ? th.chairs : [COLORS.chair];
+    const cr = rng(hash(s.id) + 21);
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const one = new THREE.Vector3(1, 1, 1);
@@ -882,6 +1087,7 @@ export class Venue3D {
         const cx = x + Math.cos(ang) * rad;
         const cz = z + Math.sin(ang) * rad;
         q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang)));
+        chairs.setColorAt(ci, tone(chairCols[Math.floor(cr() * chairCols.length)], rented, 0.25));
         chairs.setMatrixAt(ci++, m4.compose(new THREE.Vector3(cx, 0, cz), q, one));
         seatPts.push([cx, 0, cz]);
       }
@@ -900,6 +1106,18 @@ export class Venue3D {
       const h = Number(f.height) || 0.45;
       if (f.kind === 'poly' && f.poly?.length > 2) {
         const m = this._slab(f.poly, h, h, mat);
+        m.castShadow = true;
+        g.add(m);
+      } else if (f.kind === 'inlay' && f.poly?.length > 2) {
+        // padlóba rakott sáv (pl. fehér kőburkolat)
+        mat.roughness = 0.22;
+        g.add(this._slab(f.poly, 0.01 + h, h, mat));
+      } else if (f.kind === 'column') {
+        mat.metalness = 0.45;
+        mat.roughness = 0.3;
+        const ch = Math.min(h, CUT_H); // a falakhoz hasonlóan „levágva”
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(f.r || 0.5, f.r || 0.5, ch, 28), mat);
+        m.position.set(f.x, ch / 2, f.y);
         m.castShadow = true;
         g.add(m);
       } else if (f.kind === 'round') {
@@ -990,12 +1208,13 @@ export class Venue3D {
         new THREE.BoxGeometry(0.15, 1.0, 1).translate(-w / 2 + 0.075, 0.5, 0),
         new THREE.BoxGeometry(0.15, 1.0, 1).translate(w / 2 - 0.075, 0.5, 0),
       ]);
-      const m = new THREE.Mesh(geo, this._mat(fromOn && toOn ? COLORS.escalatorOn : COLORS.escalator));
+      const m = new THREE.Mesh(geo, this._mat(fromOn && toOn ? COLORS.escalatorOn : '#b8964a', { metalness: 0.4, roughness: 0.4 }));
       m.castShadow = true;
       m.userData.connector = c.id;
       this.root.add(m);
       this.connectorMeshes.push({ mesh: m, c });
       this._placeConnector(m, c);
+      this._balustrade(c, w);
       if (fromOn !== toOn) {
         const len = Number(c.length) || 8;
         const n = Math.hypot(c.dx || 0, c.dy || 0) || 1;
@@ -1007,6 +1226,33 @@ export class Venue3D {
         this._barrierLine(this.groups.premium, b2x - px, b2z - pz, b2x + px, b2z + pz);
       }
     }
+  }
+
+  /** Tölgylécezett korlát a mozgólépcső felső (Premium) nyílása körül. */
+  _balustrade(c, w) {
+    const len = Number(c.length) || 8;
+    const n = Math.hypot(c.dx || 0, c.dy || 0) || 1;
+    const ux = (c.dx || 0) / n, uz = (c.dy || 0) / n;
+    const half = w / 2 + 0.7;
+    const px = -uz * half, pz = ux * half;
+    const top = [c.x + ux * len, c.y + uz * len];
+    const back = [c.x + ux * 0.6, c.y + uz * 0.6];
+    const mat = this._mat('#d2b27e', { roughness: 0.6 });
+    const rail = this._mat('#c9a24a', { metalness: 0.5, roughness: 0.35 });
+    const seg = (x1, z1, x2, z2) => {
+      const L = Math.hypot(x2 - x1, z2 - z1);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(L, 1.1, 0.08), mat);
+      m.position.set((x1 + x2) / 2, 0.55, (z1 + z2) / 2);
+      m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+      m.castShadow = true;
+      const r = new THREE.Mesh(new THREE.BoxGeometry(L, 0.05, 0.12), rail);
+      r.position.set((x1 + x2) / 2, 1.12, (z1 + z2) / 2);
+      r.rotation.y = m.rotation.y;
+      this.groups.premium.add(m, r);
+    };
+    seg(back[0] - px, back[1] - pz, top[0] - px, top[1] - pz);
+    seg(back[0] + px, back[1] + pz, top[0] + px, top[1] + pz);
+    seg(back[0] - px, back[1] - pz, back[0] + px, back[1] + pz);
   }
 
   _buildMarkers() {
@@ -1033,7 +1279,7 @@ export class Venue3D {
     const div = document.createElement('div');
     div.className = 'v3d-label' + (rented ? ' on' : '') + (s.id === this.selectedId ? ' sel' : '');
     const nm = document.createElement('b');
-    nm.textContent = s.name;
+    nm.textContent = s.badge && !s.name.includes(s.badge) ? `${s.name} · ${s.badge}` : s.name;
     const meta = document.createElement('span');
     meta.textContent = `${Math.round(s.area || 0)} m² · ${capText}`;
     if (rented || s.id === this.selectedId) div.append(nm, meta);

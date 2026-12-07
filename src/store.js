@@ -1,4 +1,4 @@
-import { DEFAULT_DATA } from './data/defaults.js';
+import { DEFAULT_DATA, SPACE_STYLE } from './data/defaults.js';
 
 const DATA_KEY = 'etele-quote:data:v1';
 const QUOTES_KEY = 'etele-quote:quotes:v1';
@@ -31,6 +31,19 @@ export function loadData() {
 
 /** Régebbi mentés: az új (alaprajz szerinti) geometria, a felhasználó árai, kapacitásai, csomagjai megmaradnak. */
 function migrate(old) {
+  if (old.version === 2) {
+    // v2 -> v3: a felhasználó adatai maradnak; új színvilág, hivatalos férőhely, bútorréteg
+    const n = clone(old);
+    for (const s of n.spaces) {
+      const st = SPACE_STYLE[s.id];
+      if (!st) continue;
+      for (const [k, v] of Object.entries(st)) if (s[k] === undefined) s[k] = clone(v);
+    }
+    n.furniture = clone(DEFAULT_DATA.furniture);
+    n.version = DEFAULT_DATA.version;
+    saveData(n);
+    return n;
+  }
   const n = clone(DEFAULT_DATA);
   n.settings = { ...n.settings, ...old.settings, levels: n.settings.levels };
   if (old.packages) n.packages = old.packages;

@@ -613,6 +613,7 @@ export function showSpaceInfo(app, id) {
     <ul>${Object.entries(caps)
       .map(([k, v]) => `<li>${k === 'theater' ? 'Színházi' : k === 'seated' ? 'Ültetve' : 'Állva'}: <b>${v} fő</b></li>`)
       .join('')}</ul>
+    ${s.officialSeats ? `<p class="small muted">Hivatalos férőhely (ETELE bejárás): ${s.officialSeats}${caps.theater && caps.theater !== s.officialSeats ? ` – az ülésrend ${caps.theater} helyet ad, egyeztetendő` : ''}</p>` : ''}
     ${s.notes ? `<p class="small">${esc(s.notes)}</p>` : ''}
     ${isRentable(s) ? `<button type="button" class="btn ${on ? '' : 'primary'}" data-t>${on ? 'Eltávolítás az ajánlatból' : 'Hozzáadás az ajánlathoz'}</button>` : '<div class="muted small">Nem bérelhető.</div>'}`;
   box.hidden = false;

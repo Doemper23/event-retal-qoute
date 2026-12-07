@@ -182,6 +182,13 @@ function spaces(app, body) {
     if (t.dataset.num != null) v = t.value === '' ? 0 : Number(t.value);
     if (k === 'polys' || k === 'upperPolys') v = textToPolys(t.value);
     if (k === 'doors') v = textToDoors(t.value);
+    if (k === 'theme.seatsText') {
+      s.theme = s.theme || {};
+      s.theme.seats = t.value.split(',').map((x) => x.trim()).filter((x) => /^#[0-9a-f]{3,8}$/i.test(x));
+      app.dataChanged();
+      return;
+    }
+    if (k.startsWith('theme.') && !s.theme) s.theme = {};
     if (k === 'seatMap') v = t.value.split('\n').map((r) => r.replace(/\s+$/, '')).filter((r) => r.length);
     if (k === 'id') {
       const nv = t.value.trim();
@@ -237,6 +244,8 @@ function spaceEditor(app, s) {
   const sel = (label, key, opts) =>
     `<label>${label}<select data-f="${key}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(getPath(s, key) ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
   const caps = capacities(s, d.seatTypes);
+  const colorIn = (label, key, def) =>
+    `<label>${label}<input type="color" data-f="${key}" value="${esc(getPath(s, key) || def)}"></label>`;
   return `
     <section class="card">
       <div class="row-between">
@@ -291,6 +300,21 @@ function spaceEditor(app, s) {
         </div>
         <div class="plan" id="plan-preview">${planSvg(app, s)}</div>
       </div>
+    </section>
+    <section class="card">
+      <h3>Színvilág (3D)</h3>
+      <div class="grid3">
+        ${isHall ? colorIn('Falburkolat', 'theme.wall', '#7a7f8a') : ''}
+        ${isHall ? colorIn('Alsó falsáv', 'theme.lower', '#2c2e34') : ''}
+        ${isHall ? colorIn('Fénycsík (LED)', 'theme.led', '#ffffff') : ''}
+        ${isHall ? colorIn('Padló', 'theme.floor', '#3e4048') : ''}
+        ${sel('Padlóminta', 'theme.floorStyle', [['', '— egyszínű —'], ['granite', 'Sötét gránit (Comfort előtér)'], ['swirl', 'Mintás szőnyeg (Premium)'], ['triangles', 'Háromszög-minta (étterem)'], ['hexWarm', 'Hatszög szőnyeg, bézs'], ['hexSage', 'Hatszög szőnyeg, zsálya'], ['pixel', 'PIXEL csempe'], ['kids', 'KIDS pöttyös']])}
+        ${isHall ? `<label>Ülésszínek (vesszővel, az első a domináns)<input data-f="theme.seatsText" value="${esc((s.theme?.seats || []).join(', '))}"></label>` : ''}
+        ${isHall ? sel('Színkeverés', 'theme.mix', [['', 'Egy fő szín + árnyalatok'], ['random', 'Vegyes, sokszínű']]) : ''}
+        ${isHall ? `<label class="check"><input type="checkbox" data-f="theme.recliner" ${s.theme?.recliner ? 'checked' : ''}> Motoros fotelek dió asztalkával</label>` : ''}
+        ${isHall ? num('Hivatalos férőhely (összevetéshez)', 'officialSeats') : ''}
+      </div>
+      <small class="muted">Kiinduló értékek: az ETELE Cinema virtuális bejárásának fotói alapján.</small>
     </section>
     ${
       isHall
